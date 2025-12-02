@@ -20,31 +20,37 @@ def plot_infections_deaths(t, Y):
         Array of timesteps
     Y : ndarray
         Matrix of simulated compartment values (one column for every timestep)
-        Expected compartment order: SS, SI, IS, II, SR, RS, IR, RI, RR, D_A, D_B
+        Expected compartment order:
+            SS, SI, SR, IR, SV, IV, RV, IS, RS, RI, VS, VI, VR, RR, VV, D_A, D_B
+            0,  1,  2,  3,  4,  5,  6,  7,  8,  9,  10, 11, 12, 13, 14, 15,  16
     """
     # Extract all compartments with two-letter abbreviations
-    SS = Y[0, :]  # Susceptible to both
     SI = Y[1, :]  # Susceptible to B, Infected with A
-    IS = Y[2, :]  # Infected with B, Susceptible to A
-    II = Y[3, :]  # Infected with both A and B
-    SR = Y[4, :]  # Susceptible to B, Recovered from A
-    RS = Y[5, :]  # Recovered from B, Susceptible to A
-    IR = Y[6, :]  # Infected with B, Recovered from A
-    RI = Y[7, :]  # Recovered from B, Infected with A
-    RR = Y[8, :]  # Recovered from both
-    DA = Y[9, :]  # Dead from A
-    DB = Y[10, :]  # Dead from B
+    IS = Y[7, :]  # Infected with B, Susceptible to A
+    SR = Y[2, :]  # Susceptible to B, Recovered from A
+    IV = Y[5, :]  # Infected with A, Vaccinated for B
+    RV = Y[6, :]  # Recovered from A, Vaccinated for B
+    RS = Y[8, :]  # Recovered from B, Susceptible to A
+    IR = Y[3, :]  # Infected with B, Recovered from A
+    RI = Y[9, :]  # Recovered from B, Infected with A
+    VI = Y[11, :]  # Vaccinated for A, Infected with B
+    VR = Y[12, :]  # Vaccinated for A, Recovered from B
+    RR = Y[13, :]  # Recovered from both
+    DA = Y[15, :]  # Dead from A
+    DB = Y[16, :]  # Dead from B
 
     # Calculate current infections
-    current_infections_A = IS + II + IR  # Infected with A
-    current_infections_B = SI + II + RI  # Infected with B
-    total_current_infections = SI + IS + II + RI + IR  # Total currently infected
+    current_infections_A = IS + IR + IV  # Infected with A
+    current_infections_B = SI + RI + VI  # Infected with B
+    total_current_infections = (
+        current_infections_A + current_infections_B
+    )  # Total currently infected
 
     # Calculate cumulative infections (ever infected = currently infected + recovered + dead)
     # For pathogen A: all compartments that have had A infection
-    cumulative_infections_A = current_infections_A + RS + RI + RR + DA
+    cumulative_infections_A = current_infections_A + RS + RI + RV + RR + DA
     # For pathogen B: all compartments that have had B infection
-    cumulative_infections_B = current_infections_B + SR + IR + RR + DB
+    cumulative_infections_B = current_infections_B + SR + IR + VR + RR + DB
 
     # Calculate current and cumulative deaths
     current_deaths_A = DA
