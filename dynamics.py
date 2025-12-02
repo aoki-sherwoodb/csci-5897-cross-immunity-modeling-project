@@ -16,7 +16,7 @@ def forward_euler(f, params: dict, x0: np.ndarray, delta_t: float, n: int, trans
         t0: the starting time.
         output_file: optional, the path to a text file in which to write each state of the solution as a line.
     Returns:
-        an m-by-n array consisting of n state vectors of the system solved forward in time and an array of the corresponding time steps.
+        an m-by-n array consisting of n column vectors of the system state solved forward in time and an array of the corresponding time steps.
     """
     n = n + transient
     m = x0.shape[0]
@@ -49,7 +49,7 @@ def rk4(f, params: dict, x0: np.ndarray, delta_t: float, n: int, transient: int 
         autonomous: flag indicating whether the system is autonomous (not time-dependent).
         output_file: optional, the path to a text file in which to write each state of the solution as a line.
     Returns:
-        an m-by-n array consisting of n state vectors of the system solved forward in time and an array of the corresponding time steps.
+        an m-by-n array consisting of n column vectors of the system state solved forward in time and an array of the corresponding time steps.
     """
     n = n + transient
     m = x0.shape[0]
@@ -82,7 +82,7 @@ def rk4_adaptive(f, params: dict, x0: np.ndarray, n: int, transient: int = 0, t0
         autonomous: flag indicating whether the system is autonomous (not time-dependent).
         output_file: optional, the path to a text file in which to write each state of the solution as a line.
     Returns:
-        an m-by-n array consisting of n state vectors of the system solved forward in time and an array of the corresponding time steps.
+        an m-by-n array consisting of n column vectors of the system state solved forward in time and an array of the corresponding time steps.
     """
     n = n + transient
     m = x0.shape[0]

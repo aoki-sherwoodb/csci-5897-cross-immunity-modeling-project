@@ -63,22 +63,24 @@ def sis(state, beta, gamma):
     return x_dot
 
 
-def two_strain_rhs(t, y, params):
+def sir_two_strain(
+    state, beta_A, beta_B, gamma_A, gamma_B, mu_A, mu_B, alpha_AB, alpha_BA
+):
     """
-    Right-hand side of the two-strain SIR model with cross immunity.
+    Two-strain SIR model with cross immunity.
 
-    State vector y (length 11):
-        y[0] = SS
-        y[1] = SI
-        y[2] = IS
-        y[3] = SR
-        y[4] = RS
-        y[5] = IR
-        y[6] = RI
-        y[7] = II
-        y[8] = RR
-        y[9] = D_A
-        y[10] = D_B
+    State vector (length 11):
+        state[0] = SS
+        state[1] = SI
+        state[2] = IS
+        state[3] = II
+        state[4] = SR
+        state[5] = RS
+        state[6] = IR
+        state[7] = RI
+        state[8] = RR
+        state[9] = D_A
+        state[10] = D_B
 
     params is a dict containing:
         beta_A, beta_B
@@ -87,44 +89,56 @@ def two_strain_rhs(t, y, params):
         alpha_AB, alpha_BA
     """
 
-    SS, SI, IS, SR, RS, IR, RI, II, RR, D_A, D_B = y
+    # Clip negative values that may arise from RK4 intermediate steps
+    # This prevents numerical issues while maintaining biological validity
+    state_clipped = np.maximum(state, 0)
+    SS, SI, IS, II, SR, RS, IR, RI, RR, D_A, D_B = state_clipped
 
-    beta_A = params["beta_A"]
-    beta_B = params["beta_B"]
-    gamma_A = params["gamma_A"]
-    gamma_B = params["gamma_B"]
-    mu_A = params["mu_A"]
-    mu_B = params["mu_B"]
-    alpha_AB = params["alpha_AB"]
-    alpha_BA = params["alpha_BA"]
+    # Calculate total living population for normalization
+    N = state_clipped[:9].sum()
 
-    dSS = -beta_B * SS * (SI + RI) - beta_A * SS * (IS + IR)
+    # Prevent division by zero
+    if N < 1e-10:
+        return np.zeros(11)
 
-    dSI = beta_B * SS * (SI + RI) - gamma_B * SI - beta_A * SI * (IS + IR) - mu_B * SI
+    # Force of infection terms (normalized by population)
+    dSS = (-beta_B * SS * (SI + RI) - beta_A * SS * (IS + IR)) / N
 
-    dIS = beta_A * SS * (IS + IR) - gamma_A * IS - beta_B * IS * (SI + RI) - mu_A * IS
+    dSI = (
+        (beta_B * SS * (SI + RI) / N)
+        - gamma_B * SI
+        - (beta_A * SI * (IS + IR) / N)
+        - mu_B * SI
+    )
 
-    dSR = gamma_B * SI - beta_A * SR * (IS + IR) * (1.0 - alpha_BA)
+    dIS = (
+        (beta_A * SS * (IS + IR) / N)
+        - gamma_A * IS
+        - (beta_B * IS * (SI + RI) / N)
+        - mu_A * IS
+    )
 
-    dRS = gamma_A * IS - beta_B * RS * (RI + SI) * (1.0 - alpha_AB)
+    dSR = gamma_B * SI - beta_A * SR * (IS + IR) / N * (1.0 - alpha_BA)
+
+    dRS = gamma_A * IS - beta_B * RS * (RI + SI) / N * (1.0 - alpha_AB)
 
     dIR = (
-        beta_A * SR * (IS + IR) * (1.0 - alpha_BA)
+        (beta_A * SR * (IS + IR) * (1.0 - alpha_BA) / N)
         + gamma_B * II
         - gamma_A * IR
         - mu_A * IR
     )
 
     dRI = (
-        beta_B * RS * (RI + SI) * (1.0 - alpha_AB)
+        (beta_B * RS * (RI + SI) * (1.0 - alpha_AB) / N)
         + gamma_A * II
         - gamma_B * RI
         - mu_B * RI
     )
 
     dII = (
-        beta_A * SI * (IS + IR)
-        + beta_B * IS * (SI + RI)
+        (beta_A * SI * (IS + IR) / N)
+        + (beta_B * IS * (SI + RI) / N)
         - gamma_B * II
         - gamma_A * II
         - mu_A * II
@@ -133,8 +147,41 @@ def two_strain_rhs(t, y, params):
 
     dRR = gamma_A * IR + gamma_B * RI
 
-    # death compartments
-    dD_A = mu_A * (IS + IR + II)
-    dD_B = mu_B * (SI + RI + II)
+    # Death compartments (cumulative deaths)
+    # D_A and D_B track deaths attributable to each strain
+    # For co-infected individuals (II), total death rate is (mu_A + mu_B)
+    # We attribute this proportionally to each strain
+    total_II_deaths = (mu_A + mu_B) * II
+    dD_A = mu_A * (IS + IR) + (mu_A / (mu_A + mu_B)) * total_II_deaths
+    dD_B = mu_B * (SI + RI) + (mu_B / (mu_A + mu_B)) * total_II_deaths
 
-    return np.array([dSS, dSI, dIS, dSR, dRS, dIR, dRI, dII, dRR, dD_A, dD_B])
+    return np.array([dSS, dSI, dIS, dII, dSR, dRS, dIR, dRI, dRR, dD_A, dD_B])
+
+
+def get_two_strain_initial_conditions(v, ve_A, ve_B, n=1000):
+    """
+    Returns a vector of initial conditions for the two-strain SIR model with the given vaccination parameters.
+    Assumes an all-or-nothing vaccine with independent effectiveness against each strain.
+
+    State vector order:
+        SS, SI, IS, II, SR, RS, IR, RI, RR, D_A, D_B
+
+    Args:
+        v: fraction of the population that is vaccinated
+        ve_a: vaccine effectiveness against strain A
+        ve_b: vaccine effectiveness against strain B
+        n: total population size. Optional, default 1000.
+    """
+    ic = np.zeros(11)
+    RS = n * v * ve_A * (1 - ve_B)  # vaccinated against A but not B
+    SR = n * v * ve_B * (1 - ve_A)  # vaccinated against B but not A
+    RR = n * v * ve_A * ve_B  # vaccinated against both A and B
+    SS = n - (RS + SR + RR) - 2  # unvaccinated susceptible
+    ic[0] = SS
+    ic[1] = 1
+    ic[2] = 1
+    ic[4] = SR
+    ic[5] = RS
+    ic[8] = RR
+
+    return ic
