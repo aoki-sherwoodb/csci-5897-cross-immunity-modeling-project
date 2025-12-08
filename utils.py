@@ -1,7 +1,7 @@
 import numpy as np
 
 
-def get_burden(Y: np.ndarray, nu_A, nu_B, c) -> tuple[np.ndarray, np.ndarray]:
+def get_burden(Y: np.ndarray, nu_A, nu_B, c) -> np.ndarray:
     """
     Calculate current and cumulative infections and deaths for pathogens A and B.
 
@@ -20,19 +20,15 @@ def get_burden(Y: np.ndarray, nu_A, nu_B, c) -> tuple[np.ndarray, np.ndarray]:
         Cost of disease-related mortality.
     Returns:
     --------
-    current_infections : ndarray
-        Array of total current infections at each timestep.
-    cumulative_infections : ndarray
-        Array of total cumulative infections at each timestep.
-    current_deaths : ndarray
-        Array of total current deaths at each timestep.
-    total_deaths : ndarray
-        Array of total deaths at each timestep.
+    burden : ndarray
+        Array of cumulative burden at each timestep.
     """
     cumulative_infections_A, cumulative_infections_B = get_cumulative_infections(Y)
     deaths_A, deaths_B = get_deaths(Y)
-    return nu_A * cumulative_infections_A + nu_B * cumulative_infections_B, c * (
-        deaths_A + deaths_B
+    return (
+        nu_A * cumulative_infections_A
+        + nu_B * cumulative_infections_B
+        + c * (deaths_A + deaths_B)
     )
 
 
